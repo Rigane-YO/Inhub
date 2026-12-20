@@ -1,0 +1,9 @@
+{
+  "name": "UniHub Madagascar",
+  "description": "Une plateforme tout-en-un pour centraliser les informations universitaires, l'entraide académique et la gestion administrative à Madagascar.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}
