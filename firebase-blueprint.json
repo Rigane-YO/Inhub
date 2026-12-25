@@ -7,11 +7,13 @@
       "properties": {
         "uid": { "type": "string" },
         "email": { "type": "string", "format": "email" },
-        "displayName": { "type": "string" },
-        "photoURL": { "type": "string" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
         "role": { "type": "string", "enum": ["student", "teacher", "admin"] },
-        "major": { "type": "string" },
-        "bio": { "type": "string" },
+        "major": { "type": "string", "maxLength": 120 },
+        "level": { "type": "string", "maxLength": 20 },
+        "studentId": { "type": "string", "maxLength": 40 },
+        "bio": { "type": "string", "maxLength": 1000 },
         "skills": { "type": "array", "items": { "type": "string" } },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -22,13 +24,13 @@
       "description": "University news and announcements",
       "type": "object",
       "properties": {
-        "title": { "type": "string" },
-        "content": { "type": "string" },
+        "title": { "type": "string", "maxLength": 200 },
+        "content": { "type": "string", "maxLength": 10000 },
         "authorId": { "type": "string" },
-        "authorName": { "type": "string" },
+        "authorName": { "type": "string", "maxLength": 120 },
         "category": { "type": "string", "enum": ["official", "association", "major"] },
-        "majorId": { "type": "string" },
-        "imageUrl": { "type": "string" },
+        "majorId": { "type": "string", "maxLength": 100 },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "content", "authorId", "category", "createdAt"]
@@ -38,10 +40,10 @@
       "description": "Academic Q&A question",
       "type": "object",
       "properties": {
-        "title": { "type": "string" },
-        "content": { "type": "string" },
+        "title": { "type": "string", "maxLength": 300 },
+        "content": { "type": "string", "maxLength": 5000 },
         "authorId": { "type": "string" },
-        "authorName": { "type": "string" },
+        "authorName": { "type": "string", "maxLength": 120 },
         "tags": { "type": "array", "items": { "type": "string" } },
         "votes": { "type": "integer" },
         "answerCount": { "type": "integer" },
@@ -55,9 +57,9 @@
       "type": "object",
       "properties": {
         "questionId": { "type": "string" },
-        "content": { "type": "string" },
+        "content": { "type": "string", "maxLength": 5000 },
         "authorId": { "type": "string" },
-        "authorName": { "type": "string" },
+        "authorName": { "type": "string", "maxLength": 120 },
         "votes": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -68,37 +70,48 @@
       "description": "University event",
       "type": "object",
       "properties": {
-        "title": { "type": "string" },
-        "description": { "type": "string" },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 3000 },
         "date": { "type": "string", "format": "date-time" },
-        "location": { "type": "string" },
-        "category": { "type": "string" },
+        "location": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 80 },
         "rsvpCount": { "type": "integer" },
         "authorId": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "date", "authorId", "createdAt"]
     },
+    "EventRSVP": {
+      "title": "Event RSVP",
+      "description": "Individual student RSVP record for an event",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventId", "createdAt"]
+    },
     "Major": {
       "title": "Major",
       "description": "Academic major/department",
       "type": "object",
       "properties": {
-        "name": { "type": "string" },
-        "description": { "type": "string" }
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 }
       },
       "required": ["name"]
     },
     "Resource": {
       "title": "Resource",
-      "description": "Academic resource (PDF, Video, etc.)",
+      "description": "Academic resource (PDF, Video, Tutorial)",
       "type": "object",
       "properties": {
-        "title": { "type": "string" },
+        "title": { "type": "string", "maxLength": 200 },
         "type": { "type": "string", "enum": ["pdf", "video", "tutorial"] },
-        "url": { "type": "string" },
-        "majorId": { "type": "string" },
-        "category": { "type": "string" },
+        "url": { "type": "string", "maxLength": 1000 },
+        "majorId": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 80 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "type", "url", "majorId", "createdAt"]
@@ -109,7 +122,7 @@
       "type": "object",
       "properties": {
         "participants": { "type": "array", "items": { "type": "string" } },
-        "lastMessage": { "type": "string" },
+        "lastMessage": { "type": "string", "maxLength": 500 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["participants", "updatedAt"]
@@ -121,10 +134,69 @@
       "properties": {
         "chatId": { "type": "string" },
         "senderId": { "type": "string" },
-        "content": { "type": "string" },
+        "content": { "type": "string", "maxLength": 2000 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["chatId", "senderId", "content", "createdAt"]
+    },
+    "AcademicRecord": {
+      "title": "Academic Record",
+      "description": "Student exam grade and course result",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "courseCode": { "type": "string", "maxLength": 30 },
+        "courseTitle": { "type": "string", "maxLength": 200 },
+        "semester": { "type": "string", "maxLength": 20 },
+        "level": { "type": "string", "maxLength": 20 },
+        "grade": { "type": "number" },
+        "credits": { "type": "number" },
+        "status": { "type": "string", "enum": ["valide", "ajourne", "en_cours"] },
+        "academicYear": { "type": "string", "maxLength": 20 },
+        "authorId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "courseCode", "courseTitle", "semester", "grade", "credits", "status", "authorId", "createdAt"]
+    },
+    "AdminRequest": {
+      "title": "Administrative Request",
+      "description": "Student administrative service request (registration, transcripts, convocations)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userEmail": { "type": "string", "format": "email" },
+        "type": { "type": "string", "enum": ["inscription", "accuse_reception", "convocation", "releve_notes", "attestation"] },
+        "level": { "type": "string", "maxLength": 20 },
+        "major": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["en_attente", "en_cours", "valide", "rejete"] },
+        "referenceNumber": { "type": "string", "maxLength": 50 },
+        "responseNote": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "status", "referenceNumber", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Tuition and university fee payment record (in Ariary)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string", "maxLength": 120 },
+        "feeType": { "type": "string", "enum": ["ec", "droit_examen", "reinscription", "bibliotheque"] },
+        "label": { "type": "string", "maxLength": 200 },
+        "amountAriary": { "type": "number" },
+        "method": { "type": "string", "enum": ["mvola", "orange_money", "airtel_money", "virement"] },
+        "phoneOrRef": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["en_attente", "confirme", "rejete"] },
+        "receiptNumber": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "feeType", "label", "amountAriary", "method", "phoneOrRef", "status", "receiptNumber", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -148,6 +220,10 @@
       "schema": "Event",
       "description": "Events calendar"
     },
+    "/events/{eventId}/rsvps/{userId}": {
+      "schema": "EventRSVP",
+      "description": "Per-user RSVP records for events"
+    },
     "/majors/{majorId}": {
       "schema": "Major",
       "description": "Academic majors"
@@ -163,6 +239,18 @@
     "/chats/{chatId}/messages/{messageId}": {
       "schema": "Message",
       "description": "Chat messages"
+    },
+    "/academic_records/{recordId}": {
+      "schema": "AcademicRecord",
+      "description": "Student exam results and grades"
+    },
+    "/admin_requests/{requestId}": {
+      "schema": "AdminRequest",
+      "description": "Online administrative service requests"
+    },
+    "/payments/{paymentId}": {
+      "schema": "Payment",
+      "description": "Tuition and university fee payments"
     }
   }
 }

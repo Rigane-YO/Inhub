@@ -2,42 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // ===============================================================
-    // Assumed Data Model
-    // ===============================================================
-    //
-    // Collection: users
-    // Fields: uid, email, displayName, photoURL, role, major, bio, skills, createdAt
-    //
-    // Collection: news
-    // Fields: title, content, authorId, authorName, category, majorId, imageUrl, createdAt
-    //
-    // Collection: forum_questions
-    // Fields: title, content, authorId, authorName, tags, votes, answerCount, createdAt
-    //
-    // Collection: forum_questions/{qId}/answers
-    // Fields: questionId, content, authorId, authorName, votes, createdAt
-    //
-    // Collection: events
-    // Fields: title, description, date, location, category, rsvpCount, authorId, createdAt
-    //
-    // Collection: majors
-    // Fields: name, description
-    //
-    // Collection: majors/{mId}/resources
-    // Fields: title, type, url, majorId, category, createdAt
-    //
-    // Collection: chats
-    // Fields: participants, lastMessage, updatedAt
-    //
-    // Collection: chats/{cId}/messages
-    // Fields: chatId, senderId, content, createdAt
-    //
-    // ===============================================================
-
-    // ===============================================================
     // Helper Functions
     // ===============================================================
-    
+
     function isAuthenticated() {
       return request.auth != null;
     }
@@ -46,22 +13,46 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches("^[a-zA-Z0-9_\\-]+$");
+    }
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
     function isAdmin() {
       return isAuthenticated() &&
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
-          (request.auth.token.email == "rigane.rakotozanany@gmail.com" && request.auth.token.email_verified == true));
+        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          getUserRole() == 'admin') ||
+          (request.auth.token.email == "rigane.rakotozanany@gmail.com" &&
+           request.auth.token.email_verified == true));
+    }
+
+    function isTeacherOrAdmin() {
+      return isAuthenticated() &&
+        (isAdmin() ||
+          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+           getUserRole() == 'teacher'));
     }
 
     function isValidEmail(email) {
-      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+      return email is string && email.size() <= 200 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
     }
 
     function isValidUrl(url) {
-      return url is string && (url.matches("^https://.*") || url.matches("^http://.*"));
+      return url is string && url.size() <= 1000 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
     }
 
     function isValidDateString(dateStr) {
-      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+      return dateStr is string && dateStr.size() <= 40 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function isBoundedStringArray(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
     }
 
     // ===============================================================
@@ -70,54 +61,164 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return data.keys().hasAll(['uid', 'email', 'role']) &&
-             data.uid == request.auth.uid &&
+             data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'major', 'level', 'studentId', 'bio', 'skills', 'createdAt']) &&
+             data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
              isValidEmail(data.email) &&
              data.role in ['student', 'teacher', 'admin'] &&
-             (data.displayName is string || !('displayName' in data)) &&
-             (data.photoURL is string || !('photoURL' in data));
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+             (!('major' in data) || (data.major is string && data.major.size() <= 120)) &&
+             (!('level' in data) || (data.level is string && data.level.size() <= 20)) &&
+             (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 40)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 1000)) &&
+             (!('skills' in data) || isBoundedStringArray(data.skills, 20)) &&
+             (!('createdAt' in data) || isValidDateString(data.createdAt));
     }
 
     function isValidNews(data) {
       return data.keys().hasAll(['title', 'content', 'authorId', 'category', 'createdAt']) &&
-             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
-             data.content is string && data.content.size() > 0 && data.content.size() < 10000 &&
+             data.keys().hasOnly(['title', 'content', 'authorId', 'authorName', 'category', 'majorId', 'imageUrl', 'createdAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+             data.content is string && data.content.size() > 0 && data.content.size() <= 10000 &&
+             data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128 &&
+             (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 120)) &&
              data.category in ['official', 'association', 'major'] &&
+             (!('majorId' in data) || data.majorId == null || (data.majorId is string && data.majorId.size() <= 100)) &&
+             (!('imageUrl' in data) || data.imageUrl == null || data.imageUrl == '' || isValidUrl(data.imageUrl)) &&
              isValidDateString(data.createdAt);
     }
 
     function isValidForumQuestion(data) {
       return data.keys().hasAll(['title', 'content', 'authorId', 'createdAt']) &&
-             data.title is string && data.title.size() > 0 && data.title.size() < 300 &&
-             data.content is string && data.content.size() > 0 && data.content.size() < 5000 &&
+             data.keys().hasOnly(['title', 'content', 'authorId', 'authorName', 'tags', 'votes', 'answerCount', 'createdAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 300 &&
+             data.content is string && data.content.size() > 0 && data.content.size() <= 5000 &&
+             data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128 &&
+             (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 120)) &&
+             (!('tags' in data) || isBoundedStringArray(data.tags, 10)) &&
+             (!('votes' in data) || data.votes is int || data.votes is number) &&
+             (!('answerCount' in data) || data.answerCount is int || data.answerCount is number) &&
              isValidDateString(data.createdAt);
     }
 
     function isValidForumAnswer(data) {
       return data.keys().hasAll(['questionId', 'content', 'authorId', 'createdAt']) &&
-             data.content is string && data.content.size() > 0 && data.content.size() < 5000 &&
+             data.keys().hasOnly(['questionId', 'content', 'authorId', 'authorName', 'votes', 'createdAt']) &&
+             data.questionId is string && data.questionId.size() > 0 && data.questionId.size() <= 128 &&
+             data.content is string && data.content.size() > 0 && data.content.size() <= 5000 &&
+             data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128 &&
+             (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 120)) &&
+             (!('votes' in data) || data.votes is int || data.votes is number) &&
              isValidDateString(data.createdAt);
     }
 
     function isValidEvent(data) {
       return data.keys().hasAll(['title', 'date', 'authorId', 'createdAt']) &&
-             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
+             data.keys().hasOnly(['title', 'description', 'date', 'location', 'category', 'rsvpCount', 'authorId', 'createdAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 3000)) &&
              isValidDateString(data.date) &&
+             (!('location' in data) || (data.location is string && data.location.size() <= 200)) &&
+             (!('category' in data) || (data.category is string && data.category.size() <= 80)) &&
+             (!('rsvpCount' in data) || ((data.rsvpCount is int || data.rsvpCount is number) && data.rsvpCount >= 0)) &&
+             data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128 &&
+             isValidDateString(data.createdAt);
+    }
+
+    function isValidEventRSVP(data, userId, eventId) {
+      return data.keys().hasAll(['userId', 'eventId', 'createdAt']) &&
+             data.keys().hasOnly(['userId', 'eventId', 'createdAt']) &&
+             data.userId == userId &&
+             data.eventId == eventId &&
+             isValidDateString(data.createdAt);
+    }
+
+    function isValidMajor(data) {
+      return data.keys().hasAll(['name']) &&
+             data.keys().hasOnly(['name', 'description']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 1000));
+    }
+
+    function isValidResource(data, majorId) {
+      return data.keys().hasAll(['title', 'type', 'url', 'majorId', 'createdAt']) &&
+             data.keys().hasOnly(['title', 'type', 'url', 'majorId', 'category', 'createdAt']) &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+             data.type in ['pdf', 'video', 'tutorial'] &&
+             isValidUrl(data.url) &&
+             data.majorId == majorId &&
+             (!('category' in data) || (data.category is string && data.category.size() <= 80)) &&
              isValidDateString(data.createdAt);
     }
 
     function isValidChat(data) {
       return data.keys().hasAll(['participants', 'updatedAt']) &&
+             data.keys().hasOnly(['participants', 'lastMessage', 'updatedAt']) &&
              data.participants is list &&
              data.participants.size() >= 2 &&
+             data.participants.size() <= 10 &&
              request.auth.uid in data.participants &&
+             (!('lastMessage' in data) || (data.lastMessage is string && data.lastMessage.size() <= 500)) &&
              isValidDateString(data.updatedAt);
     }
 
-    function isValidMessage(data) {
+    function isValidMessage(data, chatId) {
       return data.keys().hasAll(['chatId', 'senderId', 'content', 'createdAt']) &&
+             data.keys().hasOnly(['chatId', 'senderId', 'content', 'createdAt']) &&
+             data.chatId == chatId &&
              data.senderId == request.auth.uid &&
-             data.content is string && data.content.size() > 0 && data.content.size() < 2000 &&
+             data.content is string && data.content.size() > 0 && data.content.size() <= 2000 &&
              isValidDateString(data.createdAt);
+    }
+
+    function isValidAcademicRecord(data) {
+      return data.keys().hasAll(['studentId', 'courseCode', 'courseTitle', 'semester', 'grade', 'credits', 'status', 'authorId', 'createdAt']) &&
+             data.keys().hasOnly(['studentId', 'studentName', 'courseCode', 'courseTitle', 'semester', 'level', 'grade', 'credits', 'status', 'academicYear', 'authorId', 'createdAt']) &&
+             data.studentId is string && data.studentId.size() > 0 && data.studentId.size() <= 128 &&
+             (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 120)) &&
+             data.courseCode is string && data.courseCode.size() > 0 && data.courseCode.size() <= 30 &&
+             data.courseTitle is string && data.courseTitle.size() > 0 && data.courseTitle.size() <= 200 &&
+             data.semester is string && data.semester.size() > 0 && data.semester.size() <= 20 &&
+             (!('level' in data) || (data.level is string && data.level.size() <= 20)) &&
+             (data.grade is number || data.grade is int) && data.grade >= 0 && data.grade <= 20 &&
+             (data.credits is number || data.credits is int) && data.credits >= 0 && data.credits <= 60 &&
+             data.status in ['valide', 'ajourne', 'en_cours'] &&
+             (!('academicYear' in data) || (data.academicYear is string && data.academicYear.size() <= 20)) &&
+             data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128 &&
+             isValidDateString(data.createdAt);
+    }
+
+    function isValidAdminRequest(data) {
+      return data.keys().hasAll(['userId', 'type', 'status', 'referenceNumber', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'userName', 'userEmail', 'type', 'level', 'major', 'notes', 'status', 'referenceNumber', 'responseNote', 'createdAt', 'updatedAt']) &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             (!('userName' in data) || (data.userName is string && data.userName.size() <= 120)) &&
+             (!('userEmail' in data) || data.userEmail == '' || isValidEmail(data.userEmail)) &&
+             data.type in ['inscription', 'accuse_reception', 'convocation', 'releve_notes', 'attestation'] &&
+             (!('level' in data) || (data.level is string && data.level.size() <= 20)) &&
+             (!('major' in data) || (data.major is string && data.major.size() <= 120)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+             data.status in ['en_attente', 'en_cours', 'valide', 'rejete'] &&
+             data.referenceNumber is string && data.referenceNumber.size() > 0 && data.referenceNumber.size() <= 50 &&
+             (!('responseNote' in data) || (data.responseNote is string && data.responseNote.size() <= 1000)) &&
+             isValidDateString(data.createdAt) &&
+             isValidDateString(data.updatedAt);
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['userId', 'feeType', 'label', 'amountAriary', 'method', 'phoneOrRef', 'status', 'receiptNumber', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'userName', 'feeType', 'label', 'amountAriary', 'method', 'phoneOrRef', 'status', 'receiptNumber', 'createdAt', 'updatedAt']) &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             (!('userName' in data) || (data.userName is string && data.userName.size() <= 120)) &&
+             data.feeType in ['ec', 'droit_examen', 'reinscription', 'bibliotheque'] &&
+             data.label is string && data.label.size() > 0 && data.label.size() <= 200 &&
+             (data.amountAriary is number || data.amountAriary is int) && data.amountAriary > 0 && data.amountAriary <= 50000000 &&
+             data.method in ['mvola', 'orange_money', 'airtel_money', 'virement'] &&
+             data.phoneOrRef is string && data.phoneOrRef.size() > 0 && data.phoneOrRef.size() <= 100 &&
+             data.status in ['en_attente', 'confirme', 'rejete'] &&
+             data.receiptNumber is string && data.receiptNumber.size() > 0 && data.receiptNumber.size() <= 50 &&
+             isValidDateString(data.createdAt) &&
+             isValidDateString(data.updatedAt);
     }
 
     // ===============================================================
@@ -126,66 +227,162 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if isAuthenticated();
-      allow create: if isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role != 'admin' || isAdmin());
-      allow update: if isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin());
+      allow create: if isOwner(userId) && isValidId(userId) &&
+        isValidUser(request.resource.data) &&
+        request.resource.data.uid == request.auth.uid &&
+        (request.resource.data.role == 'student' || isAdmin());
+      allow update: if isValidId(userId) && isValidUser(request.resource.data) &&
+        request.resource.data.uid == resource.data.uid && (
+          (isOwner(userId) && request.resource.data.role == resource.data.role) ||
+          (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'major', 'level', 'studentId']))
+        );
     }
 
     match /news/{newsId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && isValidNews(request.resource.data) && (isAdmin() || (request.resource.data.category != 'official'));
-      allow update: if isAuthenticated() && isValidNews(request.resource.data) && (isAdmin() || (resource.data.authorId == request.auth.uid));
-      allow delete: if isAdmin() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
+      allow list: if isAuthenticated();
+      allow get: if isAuthenticated() && isValidId(newsId);
+      allow create: if isAuthenticated() && isValidId(newsId) &&
+        isValidNews(request.resource.data) &&
+        request.resource.data.authorId == request.auth.uid &&
+        (isAdmin() || (isTeacherOrAdmin() && request.resource.data.category != 'official'));
+      allow update: if isAuthenticated() && isValidId(newsId) &&
+        isValidNews(request.resource.data) &&
+        request.resource.data.authorId == resource.data.authorId &&
+        (isAdmin() || resource.data.authorId == request.auth.uid);
+      allow delete: if isValidId(newsId) &&
+        (isAdmin() || (isAuthenticated() && resource.data.authorId == request.auth.uid));
     }
 
     match /forum_questions/{questionId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && isValidForumQuestion(request.resource.data);
-      allow update: if isAuthenticated() && (
-        (resource.data.authorId == request.auth.uid && isValidForumQuestion(request.resource.data)) ||
+      allow list: if isAuthenticated();
+      allow get: if isAuthenticated() && isValidId(questionId);
+      allow create: if isAuthenticated() && isValidId(questionId) &&
+        isValidForumQuestion(request.resource.data) &&
+        request.resource.data.authorId == request.auth.uid;
+      allow update: if isAuthenticated() && isValidId(questionId) && (
+        (resource.data.authorId == request.auth.uid &&
+          isValidForumQuestion(request.resource.data) &&
+          request.resource.data.authorId == resource.data.authorId) ||
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes', 'answerCount']))
       );
-      allow delete: if isAdmin() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
+      allow delete: if isValidId(questionId) &&
+        (isAdmin() || (isAuthenticated() && resource.data.authorId == request.auth.uid));
 
       match /answers/{answerId} {
-        allow read: if isAuthenticated();
-        allow create: if isAuthenticated() && isValidForumAnswer(request.resource.data);
-        allow update: if isAuthenticated() && (
-          (resource.data.authorId == request.auth.uid && isValidForumAnswer(request.resource.data)) ||
+        allow list: if isAuthenticated();
+        allow get: if isAuthenticated() && isValidId(questionId) && isValidId(answerId);
+        allow create: if isAuthenticated() && isValidId(questionId) && isValidId(answerId) &&
+          exists(/databases/$(database)/documents/forum_questions/$(questionId)) &&
+          isValidForumAnswer(request.resource.data) &&
+          request.resource.data.authorId == request.auth.uid &&
+          request.resource.data.questionId == questionId;
+        allow update: if isAuthenticated() && isValidId(questionId) && isValidId(answerId) && (
+          (resource.data.authorId == request.auth.uid &&
+            isValidForumAnswer(request.resource.data) &&
+            request.resource.data.authorId == resource.data.authorId) ||
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes']))
         );
-        allow delete: if isAdmin() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
+        allow delete: if isValidId(questionId) && isValidId(answerId) &&
+          (isAdmin() || (isAuthenticated() && resource.data.authorId == request.auth.uid));
       }
     }
 
     match /events/{eventId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() && isValidEvent(request.resource.data);
-      allow update: if isAuthenticated() && (
-        (resource.data.authorId == request.auth.uid && isValidEvent(request.resource.data)) ||
-        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvpCount']))
+      allow list: if isAuthenticated();
+      allow get: if isAuthenticated() && isValidId(eventId);
+      allow create: if isTeacherOrAdmin() && isValidId(eventId) &&
+        isValidEvent(request.resource.data) &&
+        request.resource.data.authorId == request.auth.uid;
+      allow update: if isAuthenticated() && isValidId(eventId) && (
+        ((resource.data.authorId == request.auth.uid || isAdmin()) &&
+          isValidEvent(request.resource.data) &&
+          request.resource.data.authorId == resource.data.authorId) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvpCount']) &&
+          (request.resource.data.rsvpCount is int || request.resource.data.rsvpCount is number) &&
+          request.resource.data.rsvpCount >= 0)
       );
-      allow delete: if isAdmin() || (isAuthenticated() && resource.data.authorId == request.auth.uid);
+      allow delete: if isValidId(eventId) &&
+        (isAdmin() || (isAuthenticated() && resource.data.authorId == request.auth.uid));
+
+      match /rsvps/{userId} {
+        allow list: if isAuthenticated();
+        allow get: if isAuthenticated() && isValidId(eventId) && isValidId(userId);
+        allow create: if isOwner(userId) && isValidId(eventId) && isValidId(userId) &&
+          exists(/databases/$(database)/documents/events/$(eventId)) &&
+          isValidEventRSVP(request.resource.data, userId, eventId);
+        allow delete: if isOwner(userId) && isValidId(eventId) && isValidId(userId);
+      }
     }
 
     match /majors/{majorId} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin();
+      allow list: if isAuthenticated();
+      allow get: if isAuthenticated() && isValidId(majorId);
+      allow create, update: if isAdmin() && isValidId(majorId) && isValidMajor(request.resource.data);
+      allow delete: if isAdmin() && isValidId(majorId);
 
       match /resources/{resourceId} {
-        allow read: if isAuthenticated();
-        allow write: if isAdmin() || (isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher');
+        allow list: if isAuthenticated();
+        allow get: if isAuthenticated() && isValidId(majorId) && isValidId(resourceId);
+        allow create, update: if isTeacherOrAdmin() && isValidId(majorId) && isValidId(resourceId) &&
+          exists(/databases/$(database)/documents/majors/$(majorId)) &&
+          isValidResource(request.resource.data, majorId);
+        allow delete: if isTeacherOrAdmin() && isValidId(majorId) && isValidId(resourceId);
       }
     }
 
     match /chats/{chatId} {
-      allow read: if isAuthenticated() && request.auth.uid in resource.data.participants;
-      allow create: if isAuthenticated() && isValidChat(request.resource.data);
-      allow update: if isAuthenticated() && request.auth.uid in resource.data.participants && isValidChat(request.resource.data);
+      allow list: if isAuthenticated() && request.auth.uid in resource.data.participants;
+      allow get: if isAuthenticated() && isValidId(chatId) && request.auth.uid in resource.data.participants;
+      allow create: if isAuthenticated() && isValidId(chatId) && isValidChat(request.resource.data);
+      allow update: if isAuthenticated() && isValidId(chatId) &&
+        request.auth.uid in resource.data.participants &&
+        isValidChat(request.resource.data);
 
       match /messages/{messageId} {
-        allow read: if isAuthenticated() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
-        allow create: if isAuthenticated() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants && isValidMessage(request.resource.data);
+        allow list: if isAuthenticated() &&
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        allow get: if isAuthenticated() && isValidId(chatId) && isValidId(messageId) &&
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        allow create: if isAuthenticated() && isValidId(chatId) && isValidId(messageId) &&
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants &&
+          isValidMessage(request.resource.data, chatId);
       }
+    }
+
+    match /academic_records/{recordId} {
+      allow list: if isAuthenticated() && (isTeacherOrAdmin() || resource.data.studentId == request.auth.uid);
+      allow get: if isAuthenticated() && isValidId(recordId) && (isTeacherOrAdmin() || resource.data.studentId == request.auth.uid);
+      allow create: if isTeacherOrAdmin() && isValidId(recordId) &&
+        isValidAcademicRecord(request.resource.data) &&
+        request.resource.data.authorId == request.auth.uid;
+      allow update: if isTeacherOrAdmin() && isValidId(recordId) &&
+        isValidAcademicRecord(request.resource.data);
+      allow delete: if isTeacherOrAdmin() && isValidId(recordId);
+    }
+
+    match /admin_requests/{requestId} {
+      allow list: if isAuthenticated() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow get: if isAuthenticated() && isValidId(requestId) && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && isValidId(requestId) &&
+        isValidAdminRequest(request.resource.data) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'en_attente';
+      allow update: if isAdmin() && isValidId(requestId) &&
+        isValidAdminRequest(request.resource.data);
+      allow delete: if isValidId(requestId) &&
+        (isAdmin() || (isOwner(resource.data.userId) && resource.data.status == 'en_attente'));
+    }
+
+    match /payments/{paymentId} {
+      allow list: if isAuthenticated() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow get: if isAuthenticated() && isValidId(paymentId) && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && isValidId(paymentId) &&
+        isValidPayment(request.resource.data) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.status == 'en_attente';
+      allow update: if isAdmin() && isValidId(paymentId) &&
+        isValidPayment(request.resource.data);
+      allow delete: if isAdmin() && isValidId(paymentId);
     }
   }
 }

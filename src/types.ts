@@ -7,6 +7,8 @@ export interface UserProfile {
   photoURL?: string;
   role: UserRole;
   major?: string;
+  level?: string;
+  studentId?: string;
   bio?: string;
   skills?: string[];
   createdAt: string;
@@ -19,8 +21,8 @@ export interface NewsItem {
   authorId: string;
   authorName: string;
   category: 'official' | 'association' | 'major';
-  majorId?: string;
-  imageUrl?: string;
+  majorId?: string | null;
+  imageUrl?: string | null;
   createdAt: string;
 }
 
@@ -61,7 +63,7 @@ export interface UniEvent {
 export interface Major {
   id: string;
   name: string;
-  description: string;
+  description?: string;
 }
 
 export interface Resource {
@@ -70,7 +72,7 @@ export interface Resource {
   type: 'pdf' | 'video' | 'tutorial';
   url: string;
   majorId: string;
-  category: string;
+  category?: string;
   createdAt: string;
 }
 
@@ -87,4 +89,66 @@ export interface ChatMessage {
   senderId: string;
   content: string;
   createdAt: string;
+}
+
+export type AcademicStatus = 'valide' | 'ajourne' | 'en_cours';
+
+export interface AcademicRecord {
+  id: string;
+  studentId: string;
+  studentName?: string;
+  courseCode: string;
+  courseTitle: string;
+  semester: string;
+  level?: string;
+  grade: number;
+  credits: number;
+  status: AcademicStatus;
+  academicYear?: string;
+  authorId: string;
+  createdAt: string;
+}
+
+export type AdminRequestType =
+  | 'inscription'
+  | 'accuse_reception'
+  | 'convocation'
+  | 'releve_notes'
+  | 'attestation';
+
+export type AdminRequestStatus = 'en_attente' | 'en_cours' | 'valide' | 'rejete';
+
+export interface AdminRequest {
+  id: string;
+  userId: string;
+  userName?: string;
+  userEmail?: string;
+  type: AdminRequestType;
+  level?: string;
+  major?: string;
+  notes?: string;
+  status: AdminRequestStatus;
+  referenceNumber: string;
+  responseNote?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type FeeType = 'ec' | 'droit_examen' | 'reinscription' | 'bibliotheque';
+export type PaymentMethod = 'mvola' | 'orange_money' | 'airtel_money' | 'virement';
+export type PaymentStatus = 'en_attente' | 'confirme' | 'rejete';
+
+export interface PaymentRecord {
+  id: string;
+  userId: string;
+  userName?: string;
+  feeType: FeeType;
+  label: string;
+  amountAriary: number;
+  method: PaymentMethod;
+  phoneOrRef: string;
+  status: PaymentStatus;
+  receiptNumber: string;
+  createdAt: string;
+  updatedAt: string;
 }
